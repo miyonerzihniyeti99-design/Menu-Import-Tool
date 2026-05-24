@@ -615,12 +615,39 @@ function MenuForm({ item, categories, token, onClose }: { item: MenuItem | null,
 
 function CategoryManager({ categories, token }: { categories: Category[], token: string }) {
   const queryClient = useQueryClient();
-  const [editingId, setEditingId] = useState<string | null>(null);
   const emptyLangMap = { tr: "", en: "", or: "", am: "" };
-  const [formData, setFormData] = useState<{name: LangMap, order: number}>({ name: { ...emptyLangMap }, order: 0 });
+
+  // ── Add new ──
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newData, setNewData] = useState<{ id: string; name: LangMap; order: number }>({
+    id: "", name: { ...emptyLangMap }, order: categories.length + 1
+  });
+  const [addLang, setAddLang] = useState<"tr"|"en"|"or"|"am">("tr");
+
+  const addMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await fetch(`${API_BASE}/categories`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify(data)
+      });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error || "Eklenemedi"); }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["categories"] });
+      setShowAddForm(false);
+      setNewData({ id: "", name: { ...emptyLangMap }, order: categories.length + 2 });
+    }
+  });
+
+  // ── Edit existing ──
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formData, setFormData] = useState<{ name: LangMap; order: number }>({ name: { ...emptyLangMap }, order: 0 });
+  const [editLang, setEditLang] = useState<"tr"|"en"|"or"|"am">("tr");
 
   const saveMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string, data: any }) => {
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
       const res = await fetch(`${API_BASE}/categories/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
@@ -632,44 +659,183 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["categories"] }); setEditingId(null); }
   });
 
-  const handleEdit = (cat: Category) => { setFormData({ name: { ...cat.name }, order: cat.order }); setEditingId(cat.id); };
-  const handleSave = (id: string) => saveMutation.mutate({ id, data: formData });
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await fetch(`${API_BASE}/categories/${id}`, {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["categories"] })
+  });
+
+  const handleEdit = (cat: Category) => {
+    setFormData({ name: { ...cat.name }, order: cat.order });
+    setEditingId(cat.id);
+    setEditLang("tr");
+  };
+
+  const LANG_TABS = [
+    { code: "tr" as const, label: "🇹🇷 TR" },
+    { code: "en" as const, label: "🇬🇧 EN" },
+    { code: "or" as const, label: "🇪🇹 OR" },
+    { code: "am" as const, label: "🇪🇹 AM" },
+  ];
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-slate-900">Kategoriler</h2>
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="divide-y divide-slate-100">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-slate-900">Kategoriler</h2>
+        <button
+          onClick={() => { setShowAddForm(v => !v); setAddLang("tr"); }}
+          className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-orange-200 transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          Yeni Kategori
+        </button>
+      </div>
+
+      {/* ── ADD FORM ── */}
+      {showAddForm && (
+        <div className="bg-white border-2 border-orange-300 rounded-2xl shadow-lg overflow-hidden">
+          <div className="bg-orange-50 px-6 py-4 border-b-2 border-orange-200 flex items-center justify-between">
+            <h3 className="font-bold text-orange-900 text-base">➕ Yeni Kategori Ekle</h3>
+            <button onClick={() => setShowAddForm(false)} className="p-1.5 text-orange-400 hover:bg-orange-100 rounded-lg transition-colors">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-6 space-y-5">
+            {/* ID + Order row */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-2">🔑 Kategori ID <span className="text-orange-500">*</span></label>
+                <input
+                  type="text"
+                  placeholder="örn: soup, salad"
+                  value={newData.id}
+                  onChange={e => setNewData(p => ({ ...p, id: e.target.value.toLowerCase().replace(/\s+/g, "-") }))}
+                  className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-orange-400 transition-colors"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">Küçük harf, boşluksuz</p>
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-700 mb-2">📊 Sıra</label>
+                <input
+                  type="number" min="0"
+                  value={newData.order}
+                  onChange={e => setNewData(p => ({ ...p, order: parseInt(e.target.value) || 0 }))}
+                  className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm font-semibold outline-none focus:border-orange-400 transition-colors"
+                />
+              </div>
+            </div>
+
+            {/* Language tabs */}
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-3">🌍 Kategori Adı</label>
+              <div className="grid grid-cols-4 gap-1.5 bg-slate-200 p-1 rounded-xl mb-4">
+                {LANG_TABS.map(({ code, label }) => (
+                  <button key={code} type="button" onClick={() => setAddLang(code)}
+                    className={cn("py-2 rounded-lg text-xs font-bold transition-colors",
+                      addLang === code ? "bg-orange-500 text-white shadow-sm" : "text-slate-500 hover:bg-white/60"
+                    )}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder={addLang === "tr" ? "Zorunlu alan..." : "İsteğe bağlı..."}
+                required={addLang === "tr"}
+                value={newData.name[addLang]}
+                onChange={e => setNewData(p => ({ ...p, name: { ...p.name, [addLang]: e.target.value } }))}
+                className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:border-orange-400 transition-colors"
+              />
+              {addLang === "tr" && (
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {(["en","or","am"] as const).map(l => (
+                    <div key={l}>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">{l}</p>
+                      <input type="text" placeholder="..."
+                        value={newData.name[l]}
+                        onChange={e => setNewData(p => ({ ...p, name: { ...p.name, [l]: e.target.value } }))}
+                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-lg px-3 py-2 text-xs outline-none focus:border-orange-300 transition-colors"
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {addMutation.isError && (
+              <p className="text-red-600 text-sm font-medium bg-red-50 border border-red-200 rounded-lg px-4 py-2">
+                ⚠ {(addMutation.error as Error).message}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-3 pt-2 border-t-2 border-slate-100">
+              <button type="button" onClick={() => setShowAddForm(false)}
+                className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
+                İptal
+              </button>
+              <button
+                type="button"
+                disabled={!newData.id || !newData.name.tr || addMutation.isPending}
+                onClick={() => addMutation.mutate(newData)}
+                className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-orange-200 disabled:opacity-40 transition-colors"
+              >
+                <Save className="w-4 h-4" />
+                {addMutation.isPending ? "Ekleniyor..." : "Ekle"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── CATEGORY LIST ── */}
+      <div className="bg-white border-2 border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="divide-y-2 divide-slate-100">
           {categories.map(cat => {
             const isEditing = editingId === cat.id;
+
             if (isEditing) {
               return (
-                <div key={cat.id} className="p-4 bg-slate-50">
+                <div key={cat.id} className="p-5 bg-orange-50 border-l-4 border-orange-400">
                   <div className="flex items-center justify-between mb-4">
-                    <span className="font-mono text-xs bg-slate-200 text-slate-600 px-2 py-1 rounded">ID: {cat.id}</span>
+                    <span className="font-mono text-xs bg-orange-100 text-orange-700 border border-orange-200 px-3 py-1 rounded-lg font-bold">ID: {cat.id}</span>
                     <div className="flex items-center gap-2">
-                      <label className="text-xs font-medium text-slate-500">Sıra:</label>
+                      <label className="text-xs font-bold text-slate-600">Sıra:</label>
                       <input type="number" value={formData.order}
-                        onChange={e => setFormData(prev => ({ ...prev, order: parseInt(e.target.value) || 0 }))}
-                        className="w-16 border border-slate-300 rounded px-2 py-1 text-sm text-center" />
+                        onChange={e => setFormData(p => ({ ...p, order: parseInt(e.target.value) || 0 }))}
+                        className="w-16 bg-white border-2 border-slate-300 rounded-lg px-2 py-1.5 text-sm text-center font-semibold outline-none focus:border-orange-400" />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                    {(["tr", "en", "or", "am"] as const).map(l => (
-                      <div key={l}>
-                        <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">{l}</label>
-                        <input type="text" value={formData.name[l]}
-                          onChange={e => setFormData(prev => ({ ...prev, name: { ...prev.name, [l]: e.target.value } }))}
-                          className="w-full bg-white border border-slate-300 rounded px-3 py-1.5 text-sm" />
-                      </div>
+
+                  {/* Lang tabs */}
+                  <div className="grid grid-cols-4 gap-1.5 bg-slate-200 p-1 rounded-xl mb-4">
+                    {LANG_TABS.map(({ code, label }) => (
+                      <button key={code} type="button" onClick={() => setEditLang(code)}
+                        className={cn("py-2 rounded-lg text-xs font-bold transition-colors",
+                          editLang === code ? "bg-orange-500 text-white shadow-sm" : "text-slate-500 hover:bg-white/60"
+                        )}>
+                        {label}
+                      </button>
                     ))}
                   </div>
+                  <input
+                    type="text"
+                    value={formData.name[editLang]}
+                    onChange={e => setFormData(p => ({ ...p, name: { ...p.name, [editLang]: e.target.value } }))}
+                    placeholder={editLang === "tr" ? "Zorunlu..." : "İsteğe bağlı..."}
+                    className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm font-medium outline-none focus:border-orange-400 transition-colors mb-4"
+                  />
+
                   <div className="flex justify-end gap-2">
-                    <button onClick={() => setEditingId(null)} className="px-4 py-1.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-200 transition-colors">
+                    <button onClick={() => setEditingId(null)}
+                      className="px-4 py-2 rounded-lg text-sm font-semibold text-slate-600 bg-slate-200 hover:bg-slate-300 transition-colors">
                       İptal
                     </button>
-                    <button onClick={() => handleSave(cat.id)} disabled={saveMutation.isPending}
-                      className="flex items-center gap-2 bg-slate-900 text-white px-4 py-1.5 rounded-lg text-sm font-medium hover:bg-slate-800 disabled:opacity-50">
+                    <button onClick={() => saveMutation.mutate({ id: cat.id, data: formData })} disabled={saveMutation.isPending}
+                      className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-5 py-2 rounded-lg text-sm font-bold shadow-sm disabled:opacity-50 transition-colors">
                       <Save className="w-4 h-4" />
                       Kaydet
                     </button>
@@ -677,23 +843,33 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
                 </div>
               );
             }
+
             return (
-              <div key={cat.id} className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 hover:bg-slate-50 transition-colors">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="font-mono text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded">Sıra: {cat.order}</span>
-                    <span className="font-mono text-xs text-slate-400">#{cat.id}</span>
+              <div key={cat.id} className="flex items-center gap-4 p-4 hover:bg-slate-50 transition-colors group">
+                <div className="w-10 h-10 bg-orange-100 text-orange-600 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0">
+                  {cat.order}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="font-bold text-slate-900 text-sm">{cat.name?.tr || "—"}</span>
+                    <span className="font-mono text-[10px] bg-slate-100 text-slate-400 px-1.5 py-0.5 rounded">#{cat.id}</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                    <div className="text-sm font-bold text-slate-900"><span className="text-[10px] text-slate-400 font-normal uppercase mr-1">tr</span>{cat.name?.tr}</div>
-                    <div className="text-sm text-slate-600"><span className="text-[10px] text-slate-400 uppercase mr-1">en</span>{cat.name?.en}</div>
-                    <div className="text-sm text-slate-600"><span className="text-[10px] text-slate-400 uppercase mr-1">or</span>{cat.name?.or}</div>
-                    <div className="text-sm text-slate-600"><span className="text-[10px] text-slate-400 uppercase mr-1">am</span>{cat.name?.am}</div>
+                  <div className="flex gap-3 text-xs text-slate-400">
+                    <span>EN: {cat.name?.en || "—"}</span>
+                    <span>OR: {cat.name?.or || "—"}</span>
+                    <span>AM: {cat.name?.am || "—"}</span>
                   </div>
                 </div>
-                <button onClick={() => handleEdit(cat)} className="self-start sm:self-center p-2 text-slate-400 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors">
-                  <Pencil className="w-5 h-5" />
-                </button>
+                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                  <button onClick={() => handleEdit(cat)}
+                    className="p-2 text-slate-400 hover:text-orange-600 hover:bg-orange-50 rounded-lg transition-colors">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button onClick={() => { if (confirm(`"${cat.name?.tr}" kategorisini silmek istediğinize emin misiniz?`)) deleteMutation.mutate(cat.id); }}
+                    className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             );
           })}

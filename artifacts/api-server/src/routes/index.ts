@@ -150,11 +150,27 @@ router.get("/categories", (req, res) => {
   res.json(categories);
 });
 
+router.post("/categories", authMiddleware(["admin"]), (req, res) => {
+  const { id, name, order } = req.body;
+  if (!id || !name?.tr) { res.status(400).json({ error: "id and name.tr are required" }); return; }
+  if (store.categories.some(c => c.id === id)) { res.status(409).json({ error: "Category id already exists" }); return; }
+  const newCat = { id, name, order: order || store.categories.length };
+  store.categories.push(newCat);
+  res.status(201).json(newCat);
+});
+
 router.put("/categories/:id", authMiddleware(["admin"]), (req, res) => {
   const index = store.categories.findIndex(c => c.id === req.params.id);
   if (index === -1) { res.status(404).json({ error: "Category not found" }); return; }
   store.categories[index] = { ...req.body, id: req.params.id };
   res.json(store.categories[index]);
+});
+
+router.delete("/categories/:id", authMiddleware(["admin"]), (req, res) => {
+  const index = store.categories.findIndex(c => c.id === req.params.id);
+  if (index === -1) { res.status(404).json({ error: "Category not found" }); return; }
+  store.categories.splice(index, 1);
+  res.status(204).send();
 });
 
 // --- Waiter Calls ---
