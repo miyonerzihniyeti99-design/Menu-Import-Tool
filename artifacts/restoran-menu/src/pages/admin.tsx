@@ -619,17 +619,22 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
 
   // ── Add new ──
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newData, setNewData] = useState<{ id: string; name: LangMap; order: number }>({
-    id: "", name: { ...emptyLangMap }, order: categories.length + 1
+  const [newData, setNewData] = useState<{ name: LangMap; order: number }>({
+    name: { ...emptyLangMap }, order: categories.length + 1
   });
   const [addLang, setAddLang] = useState<"tr"|"en"|"or"|"am">("tr");
 
+  const toSlug = (s: string) => s.toLowerCase().trim()
+    .replace(/ğ/g,"g").replace(/ü/g,"u").replace(/ş/g,"s").replace(/ı/g,"i").replace(/ö/g,"o").replace(/ç/g,"c")
+    .replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+
   const addMutation = useMutation({
     mutationFn: async (data: any) => {
+      const autoId = toSlug(data.name.tr) || `cat-${Date.now()}`;
       const res = await fetch(`${API_BASE}/categories`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-        body: JSON.stringify(data)
+        body: JSON.stringify({ ...data, id: autoId })
       });
       if (!res.ok) { const e = await res.json(); throw new Error(e.error || "Eklenemedi"); }
       return res.json();
@@ -637,7 +642,7 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["categories"] });
       setShowAddForm(false);
-      setNewData({ id: "", name: { ...emptyLangMap }, order: categories.length + 2 });
+      setNewData({ name: { ...emptyLangMap }, order: categories.length + 2 });
     }
   });
 
@@ -705,30 +710,6 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
             </button>
           </div>
           <div className="p-6 space-y-5">
-            {/* ID + Order row */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">🔑 Kategori ID <span className="text-orange-500">*</span></label>
-                <input
-                  type="text"
-                  placeholder="örn: soup, salad"
-                  value={newData.id}
-                  onChange={e => setNewData(p => ({ ...p, id: e.target.value.toLowerCase().replace(/\s+/g, "-") }))}
-                  className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm font-mono outline-none focus:border-orange-400 transition-colors"
-                />
-                <p className="text-[10px] text-slate-400 mt-1">Küçük harf, boşluksuz</p>
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-2">📊 Sıra</label>
-                <input
-                  type="number" min="0"
-                  value={newData.order}
-                  onChange={e => setNewData(p => ({ ...p, order: parseInt(e.target.value) || 0 }))}
-                  className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm font-semibold outline-none focus:border-orange-400 transition-colors"
-                />
-              </div>
-            </div>
-
             {/* Language tabs */}
             <div>
               <label className="block text-sm font-bold text-slate-700 mb-3">🌍 Kategori Adı</label>
@@ -745,25 +726,10 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
               <input
                 type="text"
                 placeholder={addLang === "tr" ? "Zorunlu alan..." : "İsteğe bağlı..."}
-                required={addLang === "tr"}
                 value={newData.name[addLang]}
                 onChange={e => setNewData(p => ({ ...p, name: { ...p.name, [addLang]: e.target.value } }))}
                 className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:border-orange-400 transition-colors"
               />
-              {addLang === "tr" && (
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  {(["en","or","am"] as const).map(l => (
-                    <div key={l}>
-                      <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">{l}</p>
-                      <input type="text" placeholder="..."
-                        value={newData.name[l]}
-                        onChange={e => setNewData(p => ({ ...p, name: { ...p.name, [l]: e.target.value } }))}
-                        className="w-full bg-slate-50 border-2 border-slate-200 rounded-lg px-3 py-2 text-xs outline-none focus:border-orange-300 transition-colors"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
 
             {addMutation.isError && (
@@ -779,7 +745,7 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
               </button>
               <button
                 type="button"
-                disabled={!newData.id || !newData.name.tr || addMutation.isPending}
+                disabled={!newData.name.tr || addMutation.isPending}
                 onClick={() => addMutation.mutate(newData)}
                 className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-orange-200 disabled:opacity-40 transition-colors"
               >
