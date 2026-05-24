@@ -56,7 +56,9 @@ export default function MenuPage() {
     return <QrGate tableId={tableId} />;
   }
 
-  const [lang, setLang] = useState<Lang>("tr");
+  const [lang, setLang] = useState<Lang>(() => {
+    try { return (localStorage.getItem("menu_lang") as Lang) || "am"; } catch { return "am"; }
+  });
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [restaurantLogo] = useState<string | null>(() => { try { return localStorage.getItem("restaurant_logo"); } catch { return null; } });
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -156,7 +158,7 @@ export default function MenuPage() {
                 ] as { code: Lang; flag: string; label: string }[]).map(({ code, flag, label }) => (
                   <button
                     key={code}
-                    onClick={() => { setLang(code); setLangMenuOpen(false); }}
+                    onClick={() => { setLang(code); setLangMenuOpen(false); try { localStorage.setItem("menu_lang", code); } catch {} }}
                     className={cn(
                       "w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors",
                       lang === code
