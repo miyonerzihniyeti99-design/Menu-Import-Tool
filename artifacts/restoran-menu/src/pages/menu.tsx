@@ -4,32 +4,20 @@ import { Bell, CheckCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useParams } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { INITIAL_MENU, INITIAL_CATEGORIES, ABOVE_FOLD_IMAGES } from "@/lib/initial-data";
 
 const API_BASE = "/api";
 
 type Lang = "tr" | "en" | "or" | "am";
 
 interface LangMap { tr: string; en: string; or: string; am: string; }
-
-interface MenuItem {
-  id: string;
-  name: LangMap;
-  description: LangMap;
-  price: number;
-  category: string;
-  image: string;
-}
-
-interface Category {
-  id: string;
-  name: LangMap;
-  order: number;
-}
+interface MenuItem { id: string; name: LangMap; description: LangMap; price: number; category: string; image: string; }
+interface Category { id: string; name: LangMap; order: number; }
 
 function QrGate({ tableId }: { tableId: string }) {
   return (
     <div className="min-h-[100dvh] bg-[#F8F5F2] flex flex-col items-center justify-center p-8 text-center">
-      <img src="/logo.png" alt="Sofra" className="h-20 mx-auto drop-shadow-md mb-6" />
+      <img src="/logo.png" alt="Sofra" className="h-20 mx-auto drop-shadow-md mb-6" fetchPriority="high" />
       <h2 className="text-2xl font-serif font-bold text-[#C1440E] mb-3">Masa {tableId}</h2>
       <div className="w-20 h-20 bg-white rounded-2xl flex items-center justify-center shadow-md mb-6 mx-auto border border-stone-200">
         <svg viewBox="0 0 24 24" fill="none" className="w-10 h-10 text-stone-400" stroke="currentColor" strokeWidth={1.5}>
@@ -48,14 +36,14 @@ export default function MenuPage() {
   const tableId = params.tableId || "1";
 
   const hasQrParam = new URLSearchParams(window.location.search).get("qr") === "true";
-  if (hasQrParam) {
-    try { sessionStorage.setItem("qr_" + tableId, "true"); } catch {}
-  }
+  if (hasQrParam) { try { sessionStorage.setItem("qr_" + tableId, "true"); } catch {} }
   const hasSession = (() => { try { return sessionStorage.getItem("qr_" + tableId) === "true"; } catch { return false; } })();
-  if (!hasQrParam && !hasSession) {
-    return <QrGate tableId={tableId} />;
-  }
+  if (!hasQrParam && !hasSession) return <QrGate tableId={tableId} />;
 
+  return <MenuContent tableId={tableId} />;
+}
+
+function MenuContent({ tableId }: { tableId: string }) {
   const [lang, setLang] = useState<Lang>(() => {
     try { return (localStorage.getItem("menu_lang") as Lang) || "am"; } catch { return "am"; }
   });
@@ -64,22 +52,29 @@ export default function MenuPage() {
   const [langMenuOpen, setLangMenuOpen] = useState(false);
   const [waiterCalled, setWaiterCalled] = useState(false);
 
-  const { data: menuData = [] } = useQuery({
+  // initialData = local static copy → renders instantly, no loading spinner
+  const { data: menuData = INITIAL_MENU } = useQuery({
     queryKey: ["menu"],
     queryFn: async () => {
       const res = await fetch(`${API_BASE}/menu`);
-      if (!res.ok) return [];
+      if (!res.ok) return INITIAL_MENU;
       return res.json() as Promise<MenuItem[]>;
-    }
+    },
+    initialData: INITIAL_MENU,
+    staleTime: 5 * 60 * 1000,   // 5 min — menu rarely changes
+    gcTime: 30 * 60 * 1000,
   });
 
-  const { data: categories = [] } = useQuery({
+  const { data: categories = INITIAL_CATEGORIES } = useQuery({
     queryKey: ["categories"],
     queryFn: async () => {
       const res = await fetch(`${API_BASE}/categories`);
-      if (!res.ok) return [];
+      if (!res.ok) return INITIAL_CATEGORIES;
       return res.json() as Promise<Category[]>;
-    }
+    },
+    initialData: INITIAL_CATEGORIES,
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
   });
 
   const callWaiter = useMutation({
@@ -90,36 +85,26 @@ export default function MenuPage() {
         body: JSON.stringify({ tableId })
       });
     },
-    onSuccess: () => {
-      setWaiterCalled(true);
-      setTimeout(() => setWaiterCalled(false), 4000);
-    }
+    onSuccess: () => { setWaiterCalled(true); setTimeout(() => setWaiterCalled(false), 4000); }
   });
 
-  const allCategory: Category = {
-    id: "all",
-    name: { tr: "Tümü", en: "All", or: "Hundumaa", am: "ሁሉም" },
-    order: 0
-  };
-
+  const allCategory: Category = { id: "all", name: { tr: "Tümü", en: "All", or: "Hundumaa", am: "ሁሉም" }, order: 0 };
   const allTabs = [allCategory, ...categories];
-
-  const filteredItems = activeCategory === "all"
-    ? menuData
-    : menuData.filter(item => item.category === activeCategory);
-
-  const getLocalized = (map: LangMap | undefined, l: Lang) => {
-    if (!map) return "";
-    return map[l] || map.tr || "";
-  };
+  const filteredItems = activeCategory === "all" ? menuData : menuData.filter(item => item.category === activeCategory);
+  const getLocalized = (map: LangMap | undefined, l: Lang) => map ? (map[l] || map.tr || "") : "";
 
   return (
     <div className="min-h-[100dvh] bg-background max-w-[430px] mx-auto w-full flex flex-col relative shadow-2xl shadow-foreground/5 md:my-4 md:rounded-[2rem] overflow-hidden border border-border/50">
+
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-border/40 backdrop-blur-xl bg-background/95">
+
         {/* Logo Banner */}
         <div className="relative w-full flex flex-col items-center justify-center py-8 px-6 overflow-hidden" style={{minHeight: "160px"}}>
-          <div className="absolute inset-0 bg-cover bg-center" style={{backgroundImage: "url('/images/banner-bg.png')"}} />
+          <div
+            className="absolute inset-0 bg-cover bg-center"
+            style={{ backgroundImage: "url('/images/banner-bg.png')" }}
+          />
           <div className="absolute inset-0 bg-[#1a0a00]/75" />
           <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C1440E]/60 to-transparent" />
           <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C1440E]/60 to-transparent" />
@@ -128,7 +113,7 @@ export default function MenuPage() {
 
           {restaurantLogo && (
             <div className="relative w-20 h-20 rounded-full overflow-hidden border-2 border-[#C1440E]/40 shadow-lg mb-2 bg-white/5">
-              <img src={restaurantLogo} alt="Restoran Logosu" className="w-full h-full object-contain p-1" />
+              <img src={restaurantLogo} alt="Logo" className="w-full h-full object-contain p-1" fetchPriority="high" />
             </div>
           )}
 
@@ -136,7 +121,7 @@ export default function MenuPage() {
           <p className="relative text-[#C1440E] text-sm font-bold tracking-[0.3em] mt-1">الرسالة</p>
         </div>
 
-        {/* Language button — fixed so it's never clipped by overflow-hidden parents */}
+        {/* Language picker */}
         <div className="fixed top-4 right-4 z-50">
           <button
             onClick={() => setLangMenuOpen(o => !o)}
@@ -161,9 +146,7 @@ export default function MenuPage() {
                     onClick={() => { setLang(code); setLangMenuOpen(false); try { localStorage.setItem("menu_lang", code); } catch {} }}
                     className={cn(
                       "w-full flex items-center gap-3 px-4 py-3 text-sm transition-colors",
-                      lang === code
-                        ? "bg-primary/10 text-primary font-semibold"
-                        : "text-slate-700 hover:bg-slate-50"
+                      lang === code ? "bg-primary/10 text-primary font-semibold" : "text-slate-700 hover:bg-slate-50"
                     )}
                   >
                     <span className="text-base">{flag}</span>
@@ -201,35 +184,41 @@ export default function MenuPage() {
       {/* Menu Grid */}
       <main className="flex-1 px-4 py-6 overflow-y-auto pb-28 bg-[#F8F5F2]">
         <div key={activeCategory} className="grid grid-cols-2 gap-4">
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              className="group flex flex-col bg-card rounded-[1.25rem] overflow-hidden shadow-sm border border-border/40 hover:shadow-md transition-shadow"
-            >
-              <div className="relative aspect-square overflow-hidden bg-muted">
-                <img
-                  src={item.image}
-                  alt={getLocalized(item.name, lang)}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                  loading="lazy"
-                />
+          {filteredItems.map((item, index) => {
+            const isAboveFold = ABOVE_FOLD_IMAGES.includes(item.image);
+            return (
+              <div
+                key={item.id}
+                className="group flex flex-col bg-card rounded-[1.25rem] overflow-hidden shadow-sm border border-border/40 hover:shadow-md transition-shadow"
+              >
+                <div className="relative aspect-square overflow-hidden bg-muted">
+                  <img
+                    src={item.image}
+                    alt={getLocalized(item.name, lang)}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
+                    loading={isAboveFold ? "eager" : "lazy"}
+                    fetchPriority={isAboveFold ? "high" : "auto"}
+                    decoding={isAboveFold ? "sync" : "async"}
+                    width={200}
+                    height={200}
+                  />
+                </div>
+                <div className="p-3 flex flex-col flex-1">
+                  <h3 className="font-serif font-bold text-foreground leading-tight text-sm mb-1">
+                    {getLocalized(item.name, lang)}
+                  </h3>
+                  <p className="text-[11px] text-muted-foreground leading-snug line-clamp-2 flex-1 mb-2">
+                    {getLocalized(item.description, lang)}
+                  </p>
+                  <span className="font-semibold text-primary mt-auto">{item.price} Br</span>
+                </div>
               </div>
-
-              <div className="p-3 flex flex-col flex-1">
-                <h3 className="font-serif font-bold text-foreground leading-tight text-sm mb-1">
-                  {getLocalized(item.name, lang)}
-                </h3>
-                <p className="text-[11px] text-muted-foreground leading-snug line-clamp-2 flex-1 mb-2">
-                  {getLocalized(item.description, lang)}
-                </p>
-                <span className="font-semibold text-primary mt-auto">{item.price} Br</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </main>
 
-      {/* Sticky Bottom Bar — waiter call with animation */}
+      {/* Waiter Call Button */}
       <div className="absolute bottom-0 inset-x-0 p-6 pb-8 bg-gradient-to-t from-background via-background/95 to-transparent pointer-events-none">
         <AnimatePresence mode="wait">
           {waiterCalled ? (
@@ -239,24 +228,17 @@ export default function MenuPage() {
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.85, opacity: 0, y: 10 }}
               transition={{ type: "spring", stiffness: 400, damping: 25 }}
-              className="pointer-events-auto w-full flex items-center justify-center gap-3 bg-green-500 text-white py-4 rounded-2xl font-bold shadow-lg shadow-green-500/30"
+              className="relative pointer-events-auto w-full flex items-center justify-center gap-3 bg-green-500 text-white py-4 rounded-2xl font-bold shadow-lg shadow-green-500/30"
             >
-              <motion.div
-                initial={{ scale: 0, rotate: -90 }}
-                animate={{ scale: 1, rotate: 0 }}
-                transition={{ type: "spring", stiffness: 500, damping: 20, delay: 0.05 }}
-              >
+              <motion.div initial={{ scale: 0, rotate: -90 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 500, damping: 20, delay: 0.05 }}>
                 <CheckCircle className="w-5 h-5" />
               </motion.div>
               <span className="text-sm tracking-wide uppercase">
                 {lang === "tr" ? "Garson Yolda!" : lang === "en" ? "Waiter is Coming!" : lang === "or" ? "Garsoniin Dhufa!" : "ዌይተሩ እየመጣ ነው!"}
               </span>
-
-              {/* countdown bar */}
               <motion.div
                 className="absolute bottom-0 left-0 h-1 bg-white/40 rounded-b-2xl"
-                initial={{ width: "100%" }}
-                animate={{ width: "0%" }}
+                initial={{ width: "100%" }} animate={{ width: "0%" }}
                 transition={{ duration: 4, ease: "linear" }}
               />
             </motion.div>
