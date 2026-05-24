@@ -272,46 +272,7 @@ function AdminDashboard({ onLogout, token }: { onLogout: () => void, token: stri
           )}
 
           {activeTab === "qr" && (
-            <div className="space-y-6">
-              <h2 className="text-2xl font-bold text-slate-900">QR Kodlar</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {tables.map((table: any) => {
-                  const url = `${window.location.origin}/masa/${table.id}?qr=true`;
-                  const canvasId = `qr-canvas-${table.id}`;
-
-                  const downloadQr = () => {
-                    const canvas = document.getElementById(canvasId) as HTMLCanvasElement;
-                    if (!canvas) return;
-                    const link = document.createElement("a");
-                    link.download = `masa-${table.id}-qr.png`;
-                    link.href = canvas.toDataURL("image/png");
-                    link.click();
-                  };
-
-                  return (
-                    <div key={table.id} className="bg-white border border-slate-200 p-6 rounded-2xl flex flex-col items-center text-center shadow-sm">
-                      <div className="w-full text-left mb-4">
-                        <h3 className="font-bold text-lg text-slate-900">Masa {table.id}</h3>
-                        <p className="text-xs text-slate-500 font-medium">{table.location || "Ana Salon"}</p>
-                      </div>
-                      <div className="bg-white p-3 border border-slate-100 rounded-xl shadow-sm mb-4 inline-block">
-                        <QRCodeCanvas id={canvasId} value={url} size={160} level="H" />
-                      </div>
-                      <p className="text-[10px] text-slate-400 break-all mb-4 px-2 h-8 flex items-center justify-center">
-                        {url.length > 50 ? url.substring(0, 47) + "..." : url}
-                      </p>
-                      <button
-                        onClick={downloadQr}
-                        className="w-full flex items-center justify-center gap-2 bg-slate-900 text-white py-2.5 rounded-lg text-sm font-medium hover:bg-slate-800 transition-colors"
-                      >
-                        <Download className="w-4 h-4" />
-                        İndir
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <QrTableManager tables={tables} token={token} />
           )}
         </div>
       </main>
@@ -840,6 +801,220 @@ function CategoryManager({ categories, token }: { categories: Category[], token:
             );
           })}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function QrTableManager({ tables, token }: { tables: any[], token: string }) {
+  const queryClient = useQueryClient();
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newLocation, setNewLocation] = useState("İç Salon");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLocation, setEditLocation] = useState("");
+
+  const LOCATIONS = ["İç Salon", "Bahçe", "Pencere", "Balkon", "Bahçe Köşesi", "Giriş", "VIP Salon"];
+
+  const addMutation = useMutation({
+    mutationFn: async () => {
+      const nextNum = tables.length > 0 ? Math.max(...tables.map((t: any) => t.number || parseInt(t.id))) + 1 : 1;
+      const res = await fetch(`${API_BASE}/tables`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ name: `Masa ${nextNum}`, location: newLocation })
+      });
+      if (!res.ok) throw new Error("Eklenemedi");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tables"] });
+      setShowAddForm(false);
+      setNewLocation("İç Salon");
+    }
+  });
+
+  const editMutation = useMutation({
+    mutationFn: async ({ id, location }: { id: string; location: string }) => {
+      const res = await fetch(`${API_BASE}/tables/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({ location })
+      });
+      if (!res.ok) throw new Error("Güncellenemedi");
+      return res.json();
+    },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["tables"] }); setEditingId(null); }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      await fetch(`${API_BASE}/tables/${id}`, {
+        method: "DELETE",
+        headers: { "Authorization": `Bearer ${token}` }
+      });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["tables"] })
+  });
+
+  const downloadQr = (tableId: string) => {
+    const canvas = document.getElementById(`qr-canvas-${tableId}`) as HTMLCanvasElement;
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.download = `masa-${tableId}-qr.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <h2 className="text-2xl font-bold text-slate-900">Masalar & QR Kodlar</h2>
+        <button
+          onClick={() => setShowAddForm(v => !v)}
+          className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-orange-200 transition-colors"
+        >
+          <Plus className="w-4 h-4" />
+          Yeni Masa
+        </button>
+      </div>
+
+      {/* ADD FORM */}
+      {showAddForm && (
+        <div className="bg-white border-2 border-orange-300 rounded-2xl shadow-lg overflow-hidden">
+          <div className="bg-orange-50 px-6 py-4 border-b-2 border-orange-200 flex items-center justify-between">
+            <h3 className="font-bold text-orange-900">➕ Yeni Masa Ekle</h3>
+            <button onClick={() => setShowAddForm(false)} className="p-1.5 text-orange-400 hover:bg-orange-100 rounded-lg transition-colors">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="p-6 space-y-4">
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-2">📍 Konum</label>
+              <div className="flex flex-wrap gap-2 mb-3">
+                {LOCATIONS.map(loc => (
+                  <button key={loc} type="button" onClick={() => setNewLocation(loc)}
+                    className={cn(
+                      "px-3 py-1.5 rounded-lg text-sm font-semibold border-2 transition-colors",
+                      newLocation === loc
+                        ? "bg-orange-500 text-white border-orange-500"
+                        : "bg-white text-slate-600 border-slate-200 hover:border-orange-300"
+                    )}>
+                    {loc}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder="Veya özel konum yaz..."
+                value={newLocation}
+                onChange={e => setNewLocation(e.target.value)}
+                className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-orange-400 transition-colors"
+              />
+            </div>
+            <p className="text-xs text-slate-400">
+              Masa numarası otomatik atanır: <strong className="text-slate-600">Masa {tables.length > 0 ? Math.max(...tables.map((t: any) => t.number || parseInt(t.id))) + 1 : 1}</strong>
+            </p>
+            <div className="flex justify-end gap-3 pt-2 border-t-2 border-slate-100">
+              <button onClick={() => setShowAddForm(false)}
+                className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
+                İptal
+              </button>
+              <button
+                onClick={() => addMutation.mutate()}
+                disabled={!newLocation || addMutation.isPending}
+                className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-6 py-2.5 rounded-xl text-sm font-bold shadow-md shadow-orange-200 disabled:opacity-40 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                {addMutation.isPending ? "Ekleniyor..." : "Masa Ekle"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TABLE GRID */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        {tables.map((table: any) => {
+          const url = `${window.location.origin}/masa/${table.id}?qr=true`;
+          const isEditing = editingId === table.id;
+
+          return (
+            <div key={table.id}
+              className="bg-white border-2 border-slate-200 rounded-2xl overflow-hidden shadow-sm hover:border-orange-200 transition-colors group">
+              {/* Card Header */}
+              <div className="flex items-center justify-between px-4 py-3 bg-slate-50 border-b-2 border-slate-100">
+                <div>
+                  <span className="font-bold text-slate-900">Masa {table.number || table.id}</span>
+                  {isEditing ? (
+                    <select
+                      value={editLocation}
+                      onChange={e => setEditLocation(e.target.value)}
+                      className="block mt-1 text-xs bg-white border-2 border-orange-300 rounded-lg px-2 py-1 outline-none focus:border-orange-500"
+                    >
+                      {LOCATIONS.map(l => <option key={l} value={l}>{l}</option>)}
+                    </select>
+                  ) : (
+                    <p className="text-xs text-slate-500 mt-0.5">{table.location || "İç Salon"}</p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  {isEditing ? (
+                    <>
+                      <button onClick={() => editMutation.mutate({ id: table.id, location: editLocation })}
+                        disabled={editMutation.isPending}
+                        className="p-1.5 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors">
+                        <Save className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => setEditingId(null)}
+                        className="p-1.5 text-slate-400 hover:bg-slate-200 rounded-lg transition-colors">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button onClick={() => { setEditingId(table.id); setEditLocation(table.location || "İç Salon"); }}
+                        className="p-1.5 text-slate-300 hover:text-orange-500 hover:bg-orange-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100">
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={() => { if (confirm(`Masa ${table.number || table.id} silinsin mi? Bu masanın QR kodu geçersiz olur.`)) deleteMutation.mutate(table.id); }}
+                        className="p-1.5 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* QR Code */}
+              <div className="flex flex-col items-center p-5">
+                <div className="bg-white p-3 border-2 border-slate-100 rounded-xl shadow-sm mb-3">
+                  <QRCodeCanvas id={`qr-canvas-${table.id}`} value={url} size={140} level="H" />
+                </div>
+                <p className="text-[10px] text-slate-400 break-all text-center mb-4 px-1">
+                  {url.length > 45 ? url.substring(0, 42) + "..." : url}
+                </p>
+                <button
+                  onClick={() => downloadQr(table.id)}
+                  className="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-700 text-white py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                >
+                  <Download className="w-4 h-4" />
+                  QR İndir
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Add placeholder */}
+        <button
+          onClick={() => setShowAddForm(true)}
+          className="border-2 border-dashed border-orange-300 rounded-2xl flex flex-col items-center justify-center gap-3 p-8 text-orange-400 hover:bg-orange-50 hover:border-orange-400 transition-colors min-h-[280px]"
+        >
+          <div className="w-14 h-14 bg-orange-100 rounded-full flex items-center justify-center">
+            <Plus className="w-7 h-7 text-orange-500" />
+          </div>
+          <span className="text-sm font-bold text-orange-500">Yeni Masa Ekle</span>
+        </button>
       </div>
     </div>
   );

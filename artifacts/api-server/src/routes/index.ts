@@ -57,6 +57,35 @@ router.get("/tables", (req, res) => {
   res.json(store.tables);
 });
 
+router.post("/tables", authMiddleware(["admin"]), (req, res) => {
+  const { name, location } = req.body;
+  if (!name) { res.status(400).json({ error: "name is required" }); return; }
+  const nextNumber = store.tables.length > 0 ? Math.max(...store.tables.map(t => t.number)) + 1 : 1;
+  const newTable = {
+    id: nextNumber.toString(),
+    number: nextNumber,
+    location: location || "İç Salon",
+    status: "available" as const,
+    activeOrderCount: 0,
+  };
+  store.tables.push(newTable);
+  res.status(201).json(newTable);
+});
+
+router.put("/tables/:id", authMiddleware(["admin"]), (req, res) => {
+  const index = store.tables.findIndex(t => t.id === req.params.id);
+  if (index === -1) { res.status(404).json({ error: "Table not found" }); return; }
+  store.tables[index] = { ...store.tables[index], ...req.body, id: req.params.id };
+  res.json(store.tables[index]);
+});
+
+router.delete("/tables/:id", authMiddleware(["admin"]), (req, res) => {
+  const index = store.tables.findIndex(t => t.id === req.params.id);
+  if (index === -1) { res.status(404).json({ error: "Table not found" }); return; }
+  store.tables.splice(index, 1);
+  res.status(204).send();
+});
+
 router.get("/tables/:id", (req, res) => {
   const table = store.tables.find(t => t.id === req.params.id);
   if (!table) {
