@@ -218,8 +218,8 @@ function MenuContent({ tableId }: { tableId: string }) {
         </div>
       </main>
 
-      {/* Waiter Call Button */}
-      <div className="absolute bottom-0 inset-x-0 p-6 pb-8 bg-gradient-to-t from-background via-background/95 to-transparent pointer-events-none">
+      {/* Waiter Call Button — fixed so always visible regardless of scroll */}
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[430px] p-4 pb-6 bg-gradient-to-t from-background via-background/95 to-transparent pointer-events-none z-30">
         <AnimatePresence mode="wait">
           {waiterCalled ? (
             <motion.div
