@@ -474,155 +474,136 @@ function MenuForm({ item, categories, token, onClose }: { item: MenuItem | null,
     setFormData(prev => ({ ...prev, [field]: { ...prev[field], [activeLang]: val } }));
   };
 
-  const [showTranslations, setShowTranslations] = useState(false);
-  const LANGS = [
-    { code: "tr" as const, flag: "🇹🇷", label: "Türkçe" },
-    { code: "en" as const, flag: "🇬🇧", label: "English" },
-    { code: "or" as const, flag: "🇪🇹", label: "Afaan Oromoo" },
-    { code: "am" as const, flag: "🇪🇹", label: "አማርኛ" },
-  ];
-
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden mb-6">
+    <div className="bg-white border-2 border-orange-200 rounded-2xl shadow-lg overflow-hidden mb-6">
       {/* Header */}
-      <div className="bg-slate-50 px-6 py-4 border-b border-slate-200 flex justify-between items-center">
-        <h3 className="font-bold text-slate-900 text-lg">{item ? "✏️ Ürünü Düzenle" : "➕ Yeni Ürün Ekle"}</h3>
-        <button onClick={onClose} className="p-1.5 text-slate-400 hover:bg-slate-200 rounded-lg transition-colors">
+      <div className="bg-orange-50 px-6 py-4 border-b-2 border-orange-200 flex justify-between items-center">
+        <h3 className="font-bold text-orange-900 text-lg">{item ? "Ürünü Düzenle" : "Yeni Ürün Ekle"}</h3>
+        <button onClick={onClose} className="p-1.5 text-orange-400 hover:bg-orange-100 rounded-lg transition-colors">
           <X className="w-5 h-5" />
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 space-y-6">
+      <form onSubmit={handleSubmit} className="p-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
 
-        {/* 1 — Photo */}
-        <div>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">1. Fotoğraf</p>
-          <div className="flex gap-4 items-start">
-            {/* Preview box */}
-            <div className="flex-shrink-0 w-28 h-28 rounded-2xl overflow-hidden border-2 border-slate-200 bg-slate-50">
-              {formData.image
-                ? <img src={formData.image} alt="Önizleme" className="w-full h-full object-cover" />
-                : <div className="w-full h-full flex items-center justify-center text-slate-300 text-4xl">🍽</div>
-              }
+          {/* LEFT — Photo, Price, Category */}
+          <div className="space-y-4">
+            {/* Photo */}
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-2">📷 Fotoğraf</label>
+              <div className="flex gap-3 items-center">
+                <div className="w-20 h-20 flex-shrink-0 rounded-xl overflow-hidden border-2 border-slate-300 bg-slate-100">
+                  {formData.image
+                    ? <img src={formData.image} alt="Önizleme" className="w-full h-full object-cover" />
+                    : <div className="w-full h-full flex items-center justify-center text-2xl">🍽</div>
+                  }
+                </div>
+                <div
+                  onDragOver={(e) => { e.preventDefault(); setImageDragging(true); }}
+                  onDragLeave={() => setImageDragging(false)}
+                  onDrop={(e) => { e.preventDefault(); setImageDragging(false); const f = e.dataTransfer.files[0]; if (f) handleImageFile(f); }}
+                  onClick={() => imageFileRef.current?.click()}
+                  className={cn(
+                    "flex-1 h-20 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors",
+                    imageDragging
+                      ? "border-orange-500 bg-orange-50"
+                      : "border-orange-300 hover:border-orange-500 hover:bg-orange-50"
+                  )}
+                >
+                  <Plus className="w-5 h-5 text-orange-400" />
+                  <p className="text-xs font-bold text-orange-600">{formData.image ? "Değiştir" : "Fotoğraf Yükle"}</p>
+                </div>
+                <input ref={imageFileRef} type="file" accept="image/*" className="hidden"
+                  onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImageFile(f); }} />
+              </div>
             </div>
-            {/* Upload area */}
-            <div
-              onDragOver={(e) => { e.preventDefault(); setImageDragging(true); }}
-              onDragLeave={() => setImageDragging(false)}
-              onDrop={(e) => { e.preventDefault(); setImageDragging(false); const f = e.dataTransfer.files[0]; if (f) handleImageFile(f); }}
-              onClick={() => imageFileRef.current?.click()}
-              className={cn(
-                "flex-1 h-28 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 cursor-pointer transition-colors",
-                imageDragging ? "border-slate-700 bg-slate-50" : "border-slate-200 hover:border-slate-400 hover:bg-slate-50"
-              )}
-            >
-              <Plus className="w-6 h-6 text-slate-400" />
-              <p className="text-sm font-semibold text-slate-600">{formData.image ? "Değiştir" : "Fotoğraf Seç"}</p>
-              <p className="text-[10px] text-slate-400">veya sürükle bırak</p>
-            </div>
-            <input ref={imageFileRef} type="file" accept="image/*" className="hidden"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImageFile(f); }} />
-          </div>
-        </div>
 
-        {/* Divider */}
-        <hr className="border-slate-100" />
-
-        {/* 2 — Turkish name & description (main language) */}
-        <div>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">2. İsim ve Açıklama (Türkçe)</p>
-          <div className="space-y-3">
-            <input
-              type="text"
-              placeholder="Ürün adı (zorunlu)"
-              required
-              value={formData.name.tr}
-              onChange={e => setFormData(prev => ({ ...prev, name: { ...prev.name, tr: e.target.value } }))}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:border-slate-400 focus:bg-white transition-colors"
-            />
-            <textarea
-              placeholder="Kısa açıklama (isteğe bağlı)"
-              rows={2}
-              value={formData.description.tr}
-              onChange={e => setFormData(prev => ({ ...prev, description: { ...prev.description, tr: e.target.value } }))}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-slate-400 focus:bg-white transition-colors resize-none"
-            />
-          </div>
-        </div>
-
-        <hr className="border-slate-100" />
-
-        {/* 3 — Price & Category */}
-        <div>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">3. Fiyat ve Kategori</p>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">Br</span>
+            {/* Price */}
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-2">💰 Fiyat (Br)</label>
               <input
                 type="number" min="0" step="1" required
                 placeholder="0"
                 value={formData.price || ""}
                 onChange={e => setFormData(prev => ({ ...prev, price: parseFloat(e.target.value) || 0 }))}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-3 text-sm font-semibold outline-none focus:border-slate-400 focus:bg-white transition-colors"
+                className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-3 text-sm font-semibold outline-none focus:border-orange-400 transition-colors"
               />
             </div>
-            <select
-              required
-              value={formData.category}
-              onChange={e => setFormData(prev => ({ ...prev, category: e.target.value }))}
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-slate-400 focus:bg-white transition-colors"
-            >
-              {categories.map(c => <option key={c.id} value={c.id}>{c.name?.tr || c.id}</option>)}
-            </select>
+
+            {/* Category */}
+            <div>
+              <label className="block text-sm font-bold text-slate-700 mb-2">🗂 Kategori</label>
+              <select
+                required
+                value={formData.category}
+                onChange={e => setFormData(prev => ({ ...prev, category: e.target.value }))}
+                className="w-full bg-white border-2 border-slate-300 rounded-xl px-4 py-3 text-sm font-medium outline-none focus:border-orange-400 transition-colors"
+              >
+                {categories.map(c => <option key={c.id} value={c.id}>{c.name?.tr || c.id}</option>)}
+              </select>
+            </div>
+          </div>
+
+          {/* RIGHT — Language Tabs + Name + Description */}
+          <div className="bg-slate-50 border-2 border-slate-200 rounded-2xl p-4">
+            <label className="block text-sm font-bold text-slate-700 mb-3">🌍 İsim ve Açıklama</label>
+
+            {/* Language Tabs */}
+            <div className="grid grid-cols-4 gap-1.5 mb-4 bg-slate-200 p-1 rounded-xl">
+              {(["tr", "en", "or", "am"] as const).map(l => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={() => setActiveLang(l)}
+                  className={cn(
+                    "py-2 rounded-lg text-xs font-bold uppercase transition-colors",
+                    activeLang === l
+                      ? "bg-orange-500 text-white shadow-sm"
+                      : "text-slate-500 hover:text-slate-700 hover:bg-white/60"
+                  )}
+                >
+                  {l === "tr" ? "🇹🇷 TR" : l === "en" ? "🇬🇧 EN" : l === "or" ? "🇪🇹 OR" : "🇪🇹 AM"}
+                </button>
+              ))}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">
+                  Ürün Adı {activeLang === "tr" && <span className="text-orange-500">*</span>}
+                </label>
+                <input
+                  type="text"
+                  value={formData.name[activeLang]}
+                  onChange={e => setFormData(prev => ({ ...prev, name: { ...prev.name, [activeLang]: e.target.value } }))}
+                  placeholder={activeLang === "tr" ? "Zorunlu alan..." : "İsteğe bağlı..."}
+                  required={activeLang === "tr"}
+                  className="w-full bg-white border-2 border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium outline-none focus:border-orange-400 transition-colors"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Açıklama</label>
+                <textarea
+                  rows={4}
+                  value={formData.description[activeLang]}
+                  onChange={e => setFormData(prev => ({ ...prev, description: { ...prev.description, [activeLang]: e.target.value } }))}
+                  placeholder="Kısa açıklama..."
+                  className="w-full bg-white border-2 border-slate-300 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-orange-400 transition-colors resize-none"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
-        <hr className="border-slate-100" />
-
-        {/* 4 — Other languages (collapsible) */}
-        <div>
-          <button
-            type="button"
-            onClick={() => setShowTranslations(v => !v)}
-            className="flex items-center gap-2 text-xs font-bold text-slate-400 uppercase tracking-wider hover:text-slate-600 transition-colors"
-          >
-            <span>{showTranslations ? "▾" : "▸"}</span>
-            4. Diğer Diller (EN / Oromoo / አማርኛ) — isteğe bağlı
-          </button>
-
-          {showTranslations && (
-            <div className="mt-4 space-y-5">
-              {LANGS.filter(l => l.code !== "tr").map(({ code, flag, label }) => (
-                <div key={code} className="bg-slate-50 rounded-2xl p-4 space-y-3">
-                  <p className="text-xs font-bold text-slate-500">{flag} {label}</p>
-                  <input
-                    type="text"
-                    placeholder={`Ürün adı (${label})`}
-                    value={formData.name[code]}
-                    onChange={e => setFormData(prev => ({ ...prev, name: { ...prev.name, [code]: e.target.value } }))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-slate-400 transition-colors"
-                  />
-                  <textarea
-                    placeholder={`Açıklama (${label})`}
-                    rows={2}
-                    value={formData.description[code]}
-                    onChange={e => setFormData(prev => ({ ...prev, description: { ...prev.description, [code]: e.target.value } }))}
-                    className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-slate-400 transition-colors resize-none"
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Footer buttons */}
-        <div className="flex justify-end gap-3 pt-2">
+        {/* Footer */}
+        <div className="flex justify-end gap-3 pt-4 border-t-2 border-slate-100">
           <button type="button" onClick={onClose}
-            className="px-5 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:bg-slate-100 transition-colors">
+            className="px-5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors">
             İptal
           </button>
           <button type="submit" disabled={saveMutation.isPending}
-            className="flex items-center gap-2 bg-slate-900 text-white px-6 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-800 disabled:opacity-50 transition-colors">
+            className="flex items-center gap-2 bg-orange-500 hover:bg-orange-600 text-white px-6 py-2.5 rounded-xl text-sm font-bold disabled:opacity-50 transition-colors shadow-md shadow-orange-200">
             <Save className="w-4 h-4" />
             {saveMutation.isPending ? "Kaydediliyor..." : "Kaydet"}
           </button>
